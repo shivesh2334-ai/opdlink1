@@ -1,0 +1,371 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── ENUMS ─────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  FACILITY_MANAGER
+  DOCTOR
+}
+
+enum FacilityType {
+  SINGLE_CLINIC
+  POLYCLINIC
+  OPD_NURSING_HOME
+  HOSPITAL_OPD
+}
+
+enum RentalPeriod {
+  HOURLY
+  DAILY
+  MONTHLY
+}
+
+enum DayOfWeek {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+enum MedicalSpecialty {
+  CARDIOLOGY
+  DERMATOLOGY
+  ENDOCRINOLOGY
+  ENT
+  GASTROENTEROLOGY
+  GENERAL_MEDICINE
+  GENERAL_SURGERY
+  GYNAECOLOGY
+  HAEMATOLOGY
+  HEPATOLOGY
+  INTERNAL_MEDICINE
+  NEPHROLOGY
+  NEUROLOGY
+  NEUROSURGERY
+  ONCOLOGY
+  OPHTHALMOLOGY
+  ORTHOPAEDICS
+  PAEDIATRICS
+  PSYCHIATRY
+  PULMONOLOGY
+  RADIOLOGY
+  RHEUMATOLOGY
+  UROLOGY
+  VASCULAR_SURGERY
+  AESTHETIC_MEDICINE
+  PAIN_MANAGEMENT
+  SPORTS_MEDICINE
+  DIABETOLOGY
+  GERIATRICS
+  EMERGENCY_MEDICINE
+}
+
+enum ServiceType {
+  OPD
+  HEALTH_CAMP
+  TELEMEDICINE
+  HOME_VISIT
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum MatchStatus {
+  SUGGESTED
+  VIEWED
+  INTERESTED
+  CONTACTED
+  CONFIRMED
+  REJECTED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  ACTIVE     // Doctor has started using the space
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+// ── USER & AUTH ───────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  password      String?
+  role          UserRole  @default(DOCTOR)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  facility      Facility?
+  doctor        Doctor?
+  accounts      Account[]
+  sessions      Session[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// ── FACILITY ──────────────────────────────────────────────────────────────────
+
+model Facility {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  name               String
+  type               FacilityType
+  registrationNo     String?
+  description        String?            @db.Text
+
+  // Location
+  address            String
+  locality           String
+  city               String
+  district           String
+  state              String             @default("Delhi")
+  pincode            String
+  latitude           Float?
+  longitude          Float?
+
+  // Contact
+  phone              String
+  altPhone           String?
+  email              String?
+  website            String?
+  contactName        String
+
+  // Operating
+  openingTime        String             // "09:00"
+  closingTime        String             // "21:00"
+  operatingDays      DayOfWeek[]
+
+  // Rental
+  hourlyRate         Float?
+  dailyRate          Float?
+  monthlyRate        Float?
+  rentalPeriods      RentalPeriod[]
+  percentageOfFee    Float?
+
+  // Services & Amenities
+  serviceTypes       ServiceType[]
+  specialties        MedicalSpecialty[]
+  amenities          String[]
+  totalRooms         Int                @default(1)
+  availableRooms     Int                @default(1)
+
+  // Verification
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  isActive           Boolean            @default(true)
+
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches            Match[]
+  bookings           Booking[]
+
+  @@map("facilities")
+}
+
+// ── DOCTOR ────────────────────────────────────────────────────────────────────
+
+model Doctor {
+  id                   String             @id @default(cuid())
+  userId               String             @unique
+  salutation           String             @default("Dr.")
+  name                 String
+  registrationNo       String             @unique
+  qualifications       String[]
+  speciality           MedicalSpecialty
+  yearsExperience      Int                @default(0)
+  bio                  String?            @db.Text
+
+  // Location
+  city                 String
+  district             String
+  state                String             @default("Delhi")
+  pincode              String
+  latitude             Float?
+  longitude            Float?
+
+  // Contact
+  phone                String
+  email                String
+
+  // Preferences
+  preferredTypes       FacilityType[]
+  serviceTypes         ServiceType[]
+
+  // Requirements
+  expectedHourlyRate   Float?
+  expectedDailyRate    Float?
+  expectedMonthlyRate  Float?
+  preferredRental      RentalPeriod
+
+  // Verification
+  verificationStatus   VerificationStatus @default(PENDING)
+  verifiedAt           DateTime?
+  isActive             Boolean            @default(true)
+
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  availability         DoctorAvailability[]
+  matches              Match[]
+  bookings             Booking[]
+
+  @@map("doctors")
+}
+
+model DoctorAvailability {
+  id          String    @id @default(cuid())
+  doctorId    String
+  dayOfWeek   DayOfWeek
+  startTime   String    // "12:00"
+  endTime     String    // "13:00"
+
+  createdAt   DateTime  @default(now())
+  doctor      Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, dayOfWeek, startTime])
+  @@map("doctor_availability")
+}
+
+// ── MATCH ─────────────────────────────────────────────────────────────────────
+
+model Match {
+  id              String      @id @default(cuid())
+  facilityId      String
+  doctorId        String
+
+  // Scores (0-100)
+  overallScore    Float
+  locationScore   Float
+  timingScore     Float
+  financialScore  Float
+  specialtyScore  Float
+  rentalScore     Float
+  serviceScore    Float
+
+  // Explainability
+  matchReasons    String[]
+  concerns        String[]
+  aiSummary       String?   @db.Text
+
+  // Status
+  status          MatchStatus @default(SUGGESTED)
+  initiatedBy     String      @default("SYSTEM")
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  facility        Facility    @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  doctor          Doctor      @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  booking         Booking?
+
+  @@unique([facilityId, doctorId])
+  @@map("matches")
+}
+
+// ── BOOKING ───────────────────────────────────────────────────────────────────
+
+model Booking {
+  id              String        @id @default(cuid())
+  matchId         String        @unique
+  facilityId      String
+  doctorId        String
+
+  // Schedule
+  startDate       DateTime      // First OPD date
+  endDate         DateTime?     // For monthly bookings
+  rentalPeriod    RentalPeriod
+  days            DayOfWeek[]   // Which days of week
+  sessionStart    String        // "12:00"
+  sessionEnd      String        // "13:00"
+  sessionsPerDay  Int           @default(1)
+
+  // Financial
+  agreedRate      Float         // Agreed ₹ per period
+  totalAmount     Float?        // Pre-calculated for fixed bookings
+  securityDeposit Float?
+  paymentTerms    String?       // e.g. "Monthly advance by 1st"
+
+  // Status & Notes
+  status          BookingStatus @default(PENDING)
+  confirmedAt     DateTime?
+  cancelledAt     DateTime?
+  cancellationReason String?   @db.Text
+  specialRequests String?      @db.Text
+  internalNotes   String?      @db.Text
+
+  // Cancellation policy
+  noticePeriodDays Int         @default(7)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  match           Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  facility        Facility      @relation(fields: [facilityId], references: [id])
+  doctor          Doctor        @relation(fields: [doctorId], references: [id])
+  timeline        BookingTimeline[]
+
+  @@map("bookings")
+}
+
+model BookingTimeline {
+  id          String   @id @default(cuid())
+  bookingId   String
+  event       String   // "BOOKING_CREATED", "CONFIRMED", "CANCELLED", etc.
+  description String
+  actorRole   String   // "SYSTEM", "DOCTOR", "FACILITY", "ADMIN"
+  createdAt   DateTime @default(now())
+
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("booking_timeline")
+}
